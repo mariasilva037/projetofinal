@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Biblioteca</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-md bg-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+    <div>
+      <h1 class="text-2xl font-semibold">Entrar na Biblioteca</h1>
+      <p class="text-sm text-slate-400 mt-1">Acesse com o e-mail e o perfil cadastrados.</p>
+    </div>
+
+    <div id="active-session-banner" class="hidden rounded-xl bg-sky-500/15 border border-sky-400/30 p-3 text-xs text-sky-200 flex items-center justify-between gap-2">
+      <span id="active-session-text"></span>
+      <button type="button" onclick="window.location.href='painel.html'" class="underline font-medium shrink-0">
+        Ir ao painel
+      </button>
+    </div>
+
+    <div id="login-error-banner" class="hidden rounded-xl bg-rose-500/15 border border-rose-400/30 p-3 text-xs text-rose-200 flex items-center justify-between gap-2">
+      <span id="login-error-text"></span>
+      <button type="button" onclick="hideLoginError()" class="text-rose-200 hover:text-white font-bold">✕</button>
+    </div>
+
+    <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+      <div>
+        <label for="login-email" class="block text-sm font-medium mb-1">E-mail</label>
+        <input
+          id="login-email"
+          type="email"
+          required
+          placeholder="ana.clara@biblioteca.com"
+          class="w-full rounded-xl bg-slate-700 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-sky-400"
+        />
+      </div>
+
+      <div>
+        <label for="login-perfil" class="block text-sm font-medium mb-1">Perfil</label>
+        <select
+          id="login-perfil"
+          class="w-full rounded-xl bg-slate-700 px-3.5 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-sky-400"
+        >
+          <option value="ADMIN">ADMIN</option>
+          <option value="ANALISTA">ANALISTA</option>
+          <option value="USUARIO">USUARIO</option>
+        </select>
+      </div>
+
+      <button
+        type="submit"
+        class="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-2.5 text-sm transition"
+      >
+        Entrar
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:8080';
+
+    function hideLoginError() {
+      document.getElementById('login-error-banner').classList.add('hidden');
+    }
+
+    function simulateLoginError() {
+      document.getElementById('active-session-banner').classList.add('hidden');
+      document.getElementById('login-error-text').textContent =
+        'Erro 401: Credenciais inválidas ou sessão expirada para este perfil.';
+      document.getElementById('login-error-banner').classList.remove('hidden');
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const perfil = document.getElementById('login-perfil').value;
+
+      if (!email || !email.includes('@')) {
+        simulateLoginError();
+        return;
+      }
+
+      hideLoginError();
+
+      try {
+        const resp = await fetch(`${API_URL}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, perfil })
+        });
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.message || `Erro ${resp.status}: E-mail não autorizado ou perfil inválido.`);
+        }
+
+        const token = data.token || data.accessToken;
+        if (!token) {
+          throw new Error('Token JWT não retornado pelo servidor.');
+        }
+
+        localStorage.setItem('token', token);
+        localStorage.setItem('usuarioEmail', email);
+        localStorage.setItem('usuarioPerfil', perfil);
+
+        window.location.href = 'painel.html';
+      } catch (err) {
+        document.getElementById('active-session-banner').classList.add('hidden');
+        document.getElementById('login-error-text').textContent = err.message;
+        document.getElementById('login-error-banner').classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

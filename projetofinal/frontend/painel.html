@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel de Empréstimos — Biblioteca</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-6">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <header class="flex items-center justify-between bg-slate-800 rounded-2xl p-4">
+      <div>
+        <h1 class="text-xl font-semibold">Painel de Empréstimos</h1>
+        <p class="text-xs text-slate-400">Gestão de empréstimos e devoluções</p>
+      </div>
+      <button type="button" class="rounded-xl bg-slate-700 hover:bg-slate-600 px-4 py-2 text-sm">
+        Sair
+      </button>
+    </header>
+
+    <div id="feedback-banner" class="hidden rounded-xl border p-3 text-sm flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="feedback-icon" class="material-icons text-base"></span>
+        <span id="feedback-text"></span>
+      </div>
+      <button type="button" onclick="dismissFeedback()" class="font-bold">✕</button>
+    </div>
+
+    <section class="bg-slate-800 rounded-2xl p-4 space-y-4">
+      <form onsubmit="applyFilters(event)" class="flex flex-wrap items-end gap-3">
+        <div>
+          <label for="filter-usuarioId" class="block text-xs text-slate-400 mb-1">ID do Usuário</label>
+          <input id="filter-usuarioId" type="number" min="1" placeholder="Ex.: 1"
+                 class="rounded-xl bg-slate-700 px-3 py-2 text-sm text-white outline-none" />
+        </div>
+        <div>
+          <label for="filter-status" class="block text-xs text-slate-400 mb-1">Status</label>
+          <select id="filter-status" class="rounded-xl bg-slate-700 px-3 py-2 text-sm text-white outline-none">
+            <option value="Todos">Todos</option>
+            <option value="ATIVO">ATIVO</option>
+            <option value="DEVOLVIDO">DEVOLVIDO</option>
+          </select>
+        </div>
+        <button type="submit" class="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-sm">
+          Filtrar
+        </button>
+        <button type="button" onclick="clearFilters()" class="rounded-xl bg-slate-700 hover:bg-slate-600 px-4 py-2 text-sm">
+          Limpar
+        </button>
+        <button type="button" onclick="openNewLoanModal()" class="ml-auto rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 text-sm">
+          Novo Empréstimo
+        </button>
+      </form>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-700 text-xs text-slate-400">
+              <th class="py-3 px-3">ID</th>
+              <th class="py-3 px-3">Usuário</th>
+              <th class="py-3 px-3">Livro</th>
+              <th class="py-3 px-3">Empréstimo</th>
+              <th class="py-3 px-3">Prevista</th>
+              <th class="py-3 px-3">Devolução</th>
+              <th class="py-3 px-3">Status</th>
+              <th class="py-3 px-3 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="loans-tbody" class="divide-y divide-slate-700/60 text-sm"></tbody>
+        </table>
+      </div>
+
+      <p id="pagination-summary" class="text-xs text-slate-400">A carregar...</p>
+    </section>
+  </div>
+
+  <dialog id="modal-novo-emprestimo" class="bg-slate-800 text-slate-100 rounded-2xl p-6 w-full max-w-md backdrop:bg-black/60">
+    <h2 class="text-lg font-semibold mb-4">Novo Empréstimo</h2>
+
+    <div id="modal-error-alert" class="hidden rounded-xl bg-rose-500/15 border border-rose-400/30 p-3 text-xs text-rose-200 mb-3">
+      <span id="modal-error-text"></span>
+    </div>
+
+    <form id="new-loan-form" onsubmit="saveNewLoan(event)" class="space-y-3">
+      <div>
+        <label for="modal-usuarioId" class="block text-xs text-slate-400 mb-1">ID do Usuário</label>
+        <input id="modal-usuarioId" type="number" min="1" required class="w-full rounded-xl bg-slate-700 px-3 py-2 text-sm text-white" />
+      </div>
+      <div>
+        <label for="modal-livroId" class="block text-xs text-slate-400 mb-1">ID do Livro</label>
+        <input id="modal-livroId" type="number" min="1" required class="w-full rounded-xl bg-slate-700 px-3 py-2 text-sm text-white" />
+      </div>
+      <div>
+        <label for="modal-dataPrevista" class="block text-xs text-slate-400 mb-1">Data Prevista de Devolução</label>
+        <input id="modal-dataPrevista" type="date" required class="w-full rounded-xl bg-slate-700 px-3 py-2 text-sm text-white" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeNewLoanModal()" class="rounded-xl bg-slate-700 hover:bg-slate-600 px-4 py-2 text-sm">
+          Cancelar
+        </button>
+        <button type="submit" class="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-sm">
+          Guardar
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const API_URL = 'http://localhost:8080';
+
+    function getToken() {
+      return localStorage.getItem('token');
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('usuarioEmail');
+      localStorage.removeItem('usuarioPerfil');
+      window.location.href = 'login.html';
+    }
+
+    async function apiFetch(path, options = {}) {
+      const token = getToken();
+      if (!token) {
+        window.location.href = 'login.html';
+        return null;
+      }
+
+      const headers = {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        'Authorization': `Bearer ${token}`,
+        ...(options.headers || {})
+      };
+
+      const resp = await fetch(`${API_URL}${path}`, { ...options, headers });
+
+      if (resp.status === 401) {
+        logout();
+        return null;
+      }
+
+      const raw = await resp.text();
+      let data = null;
+      try {
+        data = raw ? JSON.parse(raw) : null;
+      } catch {
+        data = raw;
+      }
+
+      if (!resp.ok) {
+        const msg = (data && (data.message || data.erro || data.error)) || `Erro HTTP ${resp.status}`;
+        throw new Error(msg);
+      }
+
+      return data;
+    }
+
+    function formatarData(valor) {
+      if (!valor) return '—';
+      const parteData = String(valor).split('T')[0];
+      const partes = parteData.split('-');
+      if (partes.length === 3) {
+        return `${partes[2]}/${partes[1]}/${partes[0]}`;
+      }
+      return valor;
+    }
+
+    function showApiFeedback(type, message) {
+      const banner = document.getElementById('feedback-banner');
+      const icon = document.getElementById('feedback-icon');
+      const text = document.getElementById('feedback-text');
+      if (!banner || !icon || !text) return;
+
+      banner.classList.remove(
+        'hidden',
+        'bg-success-container', 'text-on-success-container', 'border-success/20',
+        'bg-error-container', 'text-on-error-container', 'border-error/20'
+      );
+      icon.classList.remove('text-success', 'text-error');
+
+      if (type === 'error') {
+        banner.classList.add('bg-error-container', 'text-on-error-container', 'border-error/20');
+        icon.classList.add('text-error');
+        icon.textContent = 'error';
+      } else {
+        banner.classList.add('bg-success-container', 'text-on-success-container', 'border-success/20');
+        icon.classList.add('text-success');
+        icon.textContent = 'check_circle';
+      }
+      text.textContent = message;
+    }
+
+    function dismissFeedback() {
+      const banner = document.getElementById('feedback-banner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function renderRows(lista) {
+      const tbody = document.getElementById('loans-tbody');
+      if (!tbody) return;
+
+      if (!lista || lista.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="px-gutter-md py-gutter-lg text-center font-body text-body-md text-on-surface-variant">
+              Nenhum empréstimo encontrado.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = lista.map((item) => {
+        const status = item.status || 'ATIVO';
+        const isAtivo = status === 'ATIVO';
+
+        const badgeHtml = isAtivo
+          ? `<span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm whitespace-nowrap">
+               <span class="w-1.5 h-1.5 rounded-full bg-secondary" aria-hidden="true"></span>
+               <span>ATIVO</span>
+             </span>`
+          : `<span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm whitespace-nowrap">
+               <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+               <span>DEVOLVIDO</span>
+             </span>`;
+
+        const acaoHtml = isAtivo
+          ? `<button type="button" data-action="return-loan" data-id="${item.id}" class="inline-flex items-center justify-center px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest text-primary border border-outline-variant font-label text-label-sm hover:bg-primary hover:text-on-primary hover:border-primary transition-colors duration-state-change">
+               <span>Devolver</span>
+             </button>`
+          : `<span class="font-label text-label-sm text-on-surface-variant">Devolvido</span>`;
+
+        return `
+          <tr class="hover:bg-surface-container-low transition-colors duration-state-change">
+            <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-on-surface tabular-nums whitespace-nowrap">#${item.id}</td>
+            <td class="px-gutter-md py-gutter-md">
+              <div class="flex flex-col">
+                <span class="font-body text-body-md text-on-surface">${item.usuarioNome || 'Usuário'}</span>
+                <span class="font-mono text-mono-sm text-on-surface-variant">ID ${item.usuarioId ?? ''}</span>
+              </div>
+            </td>
+            <td class="px-gutter-md py-gutter-md font-body text-body-md text-on-surface">${item.livroTitulo || 'Livro'}</td>
+            <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap">${formatarData(item.dataEmprestimo)}</td>
+            <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap">${formatarData(item.dataPrevistaDevolucao)}</td>
+            <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap">${formatarData(item.dataDevolucao)}</td>
+            <td class="px-gutter-md py-gutter-md whitespace-nowrap">${badgeHtml}</td>
+            <td class="px-gutter-md py-gutter-md text-right whitespace-nowrap">${acaoHtml}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function loadLoans() {
+      const uidInput = document.getElementById('filter-usuarioId');
+      const stSelect = document.getElementById('filter-status');
+      const uid = uidInput ? uidInput.value.trim() : '';
+      const st = stSelect ? stSelect.value : 'Todos';
+
+      const params = new URLSearchParams();
+      if (uid) params.set('usuarioId', uid);
+      if (st && st !== 'Todos') params.set('status', st);
+
+      const query = params.toString() ? `?${params.toString()}` : '';
+
+      try {
+        const data = await apiFetch(`/api/emprestimos${query}`);
+        if (!data) return;
+
+        const lista = Array.isArray(data) ? data : (data.content || []);
+        renderRows(lista);
+
+        const summary = document.getElementById('pagination-summary');
+        if (summary) {
+          summary.textContent = `Mostrando ${lista.length} empréstimo(s)`;
+        }
+      } catch (err) {
+        showApiFeedback('error', err.message);
+      }
+    }
+
+    function applyFilters(e) {
+      e.preventDefault();
+      loadLoans();
+    }
+
+    function clearFilters() {
+      const uidInput = document.getElementById('filter-usuarioId');
+      const stSelect = document.getElementById('filter-status');
+      if (uidInput) uidInput.value = '';
+      if (stSelect) stSelect.value = 'Todos';
+      loadLoans();
+    }
+
+    async function returnLoan(id) {
+      try {
+        await apiFetch(`/api/emprestimos/${id}/devolver`, { method: 'PATCH' });
+        showApiFeedback('success', `Empréstimo #${id} devolvido com sucesso.`);
+        await loadLoans();
+      } catch (err) {
+        showApiFeedback('error', err.message);
+      }
+    }
+
+    function openNewLoanModal() {
+      const alertEl = document.getElementById('modal-error-alert');
+      const modalEl = document.getElementById('modal-novo-emprestimo');
+      if (alertEl) alertEl.classList.add('hidden');
+      if (modalEl) modalEl.showModal();
+    }
+
+    function closeNewLoanModal() {
+      const modalEl = document.getElementById('modal-novo-emprestimo');
+      if (modalEl) modalEl.close();
+    }
+
+    async function saveNewLoan(e) {
+      e.preventDefault();
+      const rawUsuarioId = document.getElementById('modal-usuarioId')?.value.trim();
+      const rawLivroId = document.getElementById('modal-livroId')?.value.trim();
+      const dataPrevistaDevolucao = document.getElementById('modal-dataPrevista')?.value;
+
+      const usuarioId = Number(rawUsuarioId);
+      const livroId = Number(rawLivroId);
+
+      const alertEl = document.getElementById('modal-error-alert');
+      const textEl = document.getElementById('modal-error-text');
+      if (alertEl) alertEl.classList.add('hidden');
+
+      if (!rawUsuarioId || Number.isNaN(usuarioId) || usuarioId <= 0 || !rawLivroId || Number.isNaN(livroId) || livroId <= 0) {
+        if (textEl) textEl.textContent = 'Informe IDs válidos de usuário e livro.';
+        if (alertEl) alertEl.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        await apiFetch('/api/emprestimos', {
+          method: 'POST',
+          body: JSON.stringify({ usuarioId, livroId, dataPrevistaDevolucao })
+        });
+        closeNewLoanModal();
+        const formEl = document.getElementById('new-loan-form');
+        if (formEl) formEl.reset();
+        showApiFeedback('success', 'Novo empréstimo registrado com sucesso.');
+        await loadLoans();
+      } catch (err) {
+        if (textEl) textEl.textContent = err.message;
+        if (alertEl) alertEl.classList.remove('hidden');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!getToken()) {
+        window.location.href = 'login.html';
+        return;
+      }
+
+      const logoutBtn = document.querySelector('header button');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', logout);
+      }
+
+      const tbody = document.getElementById('loans-tbody');
+      if (tbody) {
+        tbody.addEventListener('click', (event) => {
+          const btn = event.target.closest('button[data-action="return-loan"]');
+          if (!btn) return;
+          returnLoan(btn.dataset.id);
+        });
+      }
+
+      loadLoans();
+    });
+  </script>
+</body>
+</html>
